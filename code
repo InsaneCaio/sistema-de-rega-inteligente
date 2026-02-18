@@ -1,0 +1,103 @@
+// BIBLIOTECAS
+#include <Wire.h>              
+#include <LiquidCrystal_I2C.h> 
+#include <BluetoothSerial.h>    
+
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// VARIÁVEIS
+const int pinoControle = 15;
+const int pinoSensor = 4;    
+const int limiarSeco = 74;   
+const int tempoRega = 1;     
+int umidadeSolo = 0;
+int val;
+
+String device_name = "ESP32-teste";
+BluetoothSerial SerialBT;
+char LB;
+
+// FUNÇÃO DE INICIALIZAÇÃO
+void setup() {
+  pinMode(pinoControle, OUTPUT);
+  pinMode(pinoSensor, INPUT);
+
+  // DESLIGAMENTO DA BOMBA POR PRECAUÇÃO:
+  digitalWrite(pinoControle, HIGH); // Inicialmente desligado
+
+  // DISPLAY LCD:
+  lcd.init();
+  lcd.backlight();
+  lcd.setCursor(0, 0);
+  lcd.print("REGA INTELIGENTE");
+
+  // ATIVAÇÃO DO BLUETOOTH:
+  Serial.begin(9600);
+  SerialBT.begin(device_name);
+  Serial.println("Bluetooth Pareado");
+}
+
+bool restartLoop = true;
+
+// FUNÇÃO BLUETOOTH
+void bluetooth(){
+  if (SerialBT.available()) {
+    LB = SerialBT.read();
+
+    if (LB == '1') {
+      SerialBT.println("REGANDO...");
+      regar();
+    }
+  }
+}
+
+// FUNÇÃO DE REGA
+void regar(){
+    lcd.setCursor(0, 1);
+    lcd.print("     REGANDO    ");
+    digitalWrite(pinoControle, LOW);
+    delay(tempoRega * 1000);
+    digitalWrite(pinoControle, HIGH);
+    Serial.println("REGANDO...");
+    restartLoop = false;
+    return;
+}
+
+void loop() {
+
+  // CHAMA A FUNÇÃO:
+  bluetooth(); 
+
+  // LEITURA DA UMIDADE DO SOLO
+  for (int i = 0; i < 5; i++) {
+    val = analogRead(pinoSensor);
+    umidadeSolo = map(val, 4095, 2000, 0, 100);
+    delay(200); 
+    restartLoop = true;
+
+    lcd.setCursor(0, 1);
+    lcd.print("UMIDADE: ");
+    lcd.print(umidadeSolo);
+    lcd.print("%    ");
+    Serial.print("UMIDADE: ");
+    Serial.print(umidadeSolo);
+    Serial.println("%");
+    delay(500);
+  }
+
+  bluetooth(); 
+  
+  // VERIFICAÇÃO DA PORCENTAGEM DE UMIDADE:
+  if (restartLoop){
+    if (umidadeSolo <= limiarSeco) {
+      
+      // CHAMA A FUNÇÃO:
+      regar();
+    } else {
+      lcd.setCursor(0, 1);
+      lcd.print(" SOLO ENCHARCADO");
+      Serial.println("SOLO ENCHARCADO");
+      delay(3000);
+    }
+  }
+}
